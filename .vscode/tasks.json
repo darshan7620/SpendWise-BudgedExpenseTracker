@@ -23,11 +23,11 @@
       }
     },
     {
-      "label": "SpendWise: Backend tests",
+      "label": "SpendWise: Storage tests",
       "type": "shell",
-      "command": "mvn test",
+      "command": "npm run test:storage",
       "options": {
-        "cwd": "${workspaceFolder}/backend-spendWise"
+        "cwd": "${workspaceFolder}/frontend"
       },
       "problemMatcher": [],
       "presentation": {

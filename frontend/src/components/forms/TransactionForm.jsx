@@ -87,7 +87,7 @@ export default function TransactionForm({
       transactionDate: form.transactionDate,
       notes: form.notes.trim() ? form.notes.trim() : null,
       paymentMethod: form.paymentMethod,
-      categoryId: form.categoryId ? Number(form.categoryId) : null,
+      categoryId: form.categoryId ? String(form.categoryId) : null,
     })
   }
 

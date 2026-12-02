@@ -1,9 +1,8 @@
 {
-  "java.configuration.updateBuildConfiguration": "automatic",
   "npm.packageManager": "npm",
   "terminal.integrated.cwd": "${workspaceFolder}",
   "files.exclude": {
-    "**/target": true,
-    "**/node_modules": true
+    "**/node_modules": true,
+    "**/dist": true
   }
 }

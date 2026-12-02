@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { subscribeStorage } from '../services/storage/storageManager.js'
 
 export function useApi(fn, deps = [], { immediate = true } = {}) {
   const [data, setData] = useState(null)
@@ -28,6 +29,13 @@ export function useApi(fn, deps = [], { immediate = true } = {}) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
+
+  useEffect(() => {
+    const unsubscribe = subscribeStorage((event) => {
+      if (event?.type === 'external') run()
+    })
+    return unsubscribe
+  }, [run])
 
   return { data, loading, error, reload: run, setData }
 }

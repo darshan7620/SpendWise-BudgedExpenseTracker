@@ -111,7 +111,7 @@ export default function LandingPage() {
       </section>
 
       <footer className="landing-footer">
-        SpendWise — expense and budget tracker. Built with React, Vite, and Spring Boot.
+        SpendWise - expense and budget tracker. Built with React and Vite. Data stays in your browser.
       </footer>
     </div>
   )

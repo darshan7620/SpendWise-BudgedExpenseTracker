@@ -69,7 +69,7 @@ export default function BudgetForm({
       return
     }
     onSubmit({
-      categoryId: Number(form.categoryId),
+      categoryId: String(form.categoryId),
       limitAmount: Number(form.limitAmount),
       month: Number(form.month),
       year: Number(form.year),

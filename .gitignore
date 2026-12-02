@@ -1,9 +1,3 @@
-# Maven
-target/
-.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
-
 # Node
 node_modules/
 frontend/node_modules/
@@ -11,6 +5,12 @@ frontend/dist/
 frontend/build/
 dist/
 build/
+
+# Test output
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/.playwright/
 
 # IDE
 .idea/

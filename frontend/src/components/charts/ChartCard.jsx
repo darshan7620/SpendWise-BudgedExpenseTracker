@@ -1,7 +1,7 @@
 import LoadingBlock from '../ui/LoadingBlock'
 import EmptyState from '../ui/EmptyState'
 import Alert from '../ui/Alert'
-import { extractErrorMessage } from '../../api/client'
+import { extractErrorMessage } from '../../services/storage/errors.js'
 
 export default function ChartCard({
   title,

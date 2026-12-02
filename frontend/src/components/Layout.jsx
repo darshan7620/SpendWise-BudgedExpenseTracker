@@ -1,6 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import Icon from './Icon'
+import Alert from './ui/Alert'
+import BackupRestoreDialog from './BackupRestoreDialog'
+import {
+  dismissStorageWarning,
+  ensureInitialized,
+  getStorageWarning,
+  subscribeStorage,
+} from '../services/storage/storageManager.js'
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -13,6 +21,23 @@ const NAV_ITEMS = [
 
 export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [backupOpen, setBackupOpen] = useState(false)
+  const [storageWarning, setStorageWarning] = useState(getStorageWarning())
+
+  useEffect(() => {
+    try {
+      ensureInitialized()
+    } catch {
+      // Pages surface storage read/write errors through their own alerts.
+    }
+    setStorageWarning(getStorageWarning())
+    return subscribeStorage(() => setStorageWarning(getStorageWarning()))
+  }, [])
+
+  function handleDismissWarning() {
+    dismissStorageWarning()
+    setStorageWarning(null)
+  }
 
   return (
     <div className="app-shell">
@@ -40,6 +65,15 @@ export default function Layout() {
           ))}
         </nav>
         <div className="sidebar-footer">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            style={{ width: '100%', marginBottom: 10 }}
+            onClick={() => setBackupOpen(true)}
+          >
+            <Icon name="inbox" size={15} />
+            Backup &amp; restore
+          </button>
           <span className="text-small text-muted">Local demo · no sign-in required</span>
         </div>
       </aside>
@@ -65,9 +99,18 @@ export default function Layout() {
         </header>
 
         <main className="app-content">
+          {storageWarning ? (
+            <div className="mb-16">
+              <Alert variant="error" onDismiss={handleDismissWarning}>
+                {storageWarning}
+              </Alert>
+            </div>
+          ) : null}
           <Outlet />
         </main>
       </div>
+
+      <BackupRestoreDialog open={backupOpen} onClose={() => setBackupOpen(false)} />
     </div>
   )
 }

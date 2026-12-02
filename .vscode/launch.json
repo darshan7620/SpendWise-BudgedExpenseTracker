@@ -2,13 +2,11 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "type": "java",
-      "name": "Spring Boot backend (dev profile, optional debug)",
+      "type": "chrome",
+      "name": "Open SpendWise in Chrome",
       "request": "launch",
-      "mainClass": "com.spendwise.SpendWiseApplication",
-      "projectName": "spendwise",
-      "envFile": "${workspaceFolder}/.env",
-      "args": "--spring.profiles.active=dev"
+      "url": "http://localhost:5173",
+      "webRoot": "${workspaceFolder}/frontend"
     }
   ]
 }
