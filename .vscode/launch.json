@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Spring Boot backend (dev profile, optional debug)",
+      "request": "launch",
+      "mainClass": "com.spendwise.SpendWiseApplication",
+      "projectName": "spendwise",
+      "envFile": "${workspaceFolder}/.env",
+      "args": "--spring.profiles.active=dev"
+    }
+  ]
+}

@@ -18,5 +18,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
     List<Transaction> findByUserUserIdAndTransactionDateBetween(Long userId, LocalDate start, LocalDate end);
     List<Transaction> findByUserUserIdAndType(Long userId, TransactionType type);
     List<Transaction> findByUserUserIdAndCategoryCategoryId(Long userId, Long categoryId);
+    List<Transaction> findByTransactionDateBetween(LocalDate start, LocalDate end);
+    List<Transaction> findByCategoryCategoryId(Long categoryId);
     Page<Transaction> findAll(Specification<Transaction> spec, Pageable pageable);
 }

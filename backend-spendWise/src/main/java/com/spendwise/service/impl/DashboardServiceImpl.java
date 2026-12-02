@@ -6,9 +6,7 @@ import com.spendwise.dto.DashboardSummaryResponse;
 import com.spendwise.dto.MonthlyTrendResponse;
 import com.spendwise.entity.Transaction;
 import com.spendwise.entity.TransactionType;
-import com.spendwise.entity.User;
 import com.spendwise.repository.TransactionRepository;
-import com.spendwise.service.CurrentUserProvider;
 import com.spendwise.service.DashboardService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,37 +19,37 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * Dashboard aggregation without authentication. All transactions in the
+ * requested period are included, including records created before the app
+ * became single-user.
+ */
 @Service
 public class DashboardServiceImpl implements DashboardService {
     private final TransactionRepository transactionRepository;
-    private final CurrentUserProvider currentUserProvider;
     private final TransactionAnalytics analytics;
 
     public DashboardServiceImpl(TransactionRepository transactionRepository,
-                                CurrentUserProvider currentUserProvider,
                                 TransactionAnalytics analytics) {
         this.transactionRepository = transactionRepository;
-        this.currentUserProvider = currentUserProvider;
         this.analytics = analytics;
     }
 
     @Override
     @Transactional(readOnly = true)
     public DashboardSummaryResponse getSummary(Integer year, Integer month) {
-        User user = currentUserProvider.getCurrentUser();
         ReportPeriod period = ReportPeriod.resolve(year, month);
-        List<Transaction> transactions = fetch(user.getUserId(), period);
+        List<Transaction> transactions = fetch(period);
         return buildSummary(period, transactions);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<MonthlyTrendResponse> getMonthlyTrends(int months) {
-        User user = currentUserProvider.getCurrentUser();
         YearMonth end = YearMonth.now();
         YearMonth start = end.minusMonths(months - 1L);
-        List<Transaction> transactions = transactionRepository.findByUserUserIdAndTransactionDateBetween(
-                user.getUserId(), start.atDay(1), end.atEndOfMonth());
+        List<Transaction> transactions = transactionRepository.findByTransactionDateBetween(
+                start.atDay(1), end.atEndOfMonth());
 
         Map<YearMonth, List<Transaction>> grouped = transactions.stream()
                 .collect(Collectors.groupingBy(transaction -> YearMonth.from(transaction.getTransactionDate())));
@@ -66,10 +64,9 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     @Transactional(readOnly = true)
     public CategoryBreakdownResponse getCategoryBreakdown(TransactionType type, Integer year, Integer month) {
-        User user = currentUserProvider.getCurrentUser();
         TransactionType resolvedType = type != null ? type : TransactionType.EXPENSE;
         ReportPeriod period = ReportPeriod.resolve(year, month);
-        List<Transaction> transactions = fetch(user.getUserId(), period);
+        List<Transaction> transactions = fetch(period);
         List<CategoryBreakdownItem> categories = analytics.breakdown(transactions, resolvedType);
 
         CategoryBreakdownResponse response = new CategoryBreakdownResponse();
@@ -83,9 +80,8 @@ public class DashboardServiceImpl implements DashboardService {
         return response;
     }
 
-    private List<Transaction> fetch(Long userId, ReportPeriod period) {
-        return transactionRepository.findByUserUserIdAndTransactionDateBetween(
-                userId, period.startDate(), period.endDate());
+    private List<Transaction> fetch(ReportPeriod period) {
+        return transactionRepository.findByTransactionDateBetween(period.startDate(), period.endDate());
     }
 
     private DashboardSummaryResponse buildSummary(ReportPeriod period, List<Transaction> transactions) {

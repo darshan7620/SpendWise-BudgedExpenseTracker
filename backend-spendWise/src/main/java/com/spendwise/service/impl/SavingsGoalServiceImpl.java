@@ -7,11 +7,10 @@ import com.spendwise.entity.GoalStatus;
 import com.spendwise.entity.SavingsGoal;
 import com.spendwise.entity.User;
 import com.spendwise.exception.BadRequestException;
-import com.spendwise.exception.ForbiddenException;
 import com.spendwise.exception.ResourceNotFoundException;
 import com.spendwise.mapper.SavingsGoalMapper;
 import com.spendwise.repository.SavingsGoalRepository;
-import com.spendwise.service.CurrentUserProvider;
+import com.spendwise.service.LocalUserProvider;
 import com.spendwise.service.SavingsGoalService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,25 +19,29 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * CRUD service for savings goals. Existing goals remain visible and editable;
+ * new goals are assigned to the single local data owner. Goal validation and
+ * progress rules are unchanged.
+ */
 @Service
 public class SavingsGoalServiceImpl implements SavingsGoalService {
     private final SavingsGoalRepository savingsGoalRepository;
     private final SavingsGoalMapper mapper;
-    private final CurrentUserProvider currentUserProvider;
+    private final LocalUserProvider localUserProvider;
 
     public SavingsGoalServiceImpl(SavingsGoalRepository savingsGoalRepository,
-                                 SavingsGoalMapper mapper,
-                                 CurrentUserProvider currentUserProvider) {
+                                  SavingsGoalMapper mapper,
+                                  LocalUserProvider localUserProvider) {
         this.savingsGoalRepository = savingsGoalRepository;
         this.mapper = mapper;
-        this.currentUserProvider = currentUserProvider;
+        this.localUserProvider = localUserProvider;
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<SavingsGoalResponse> getAll() {
-        User currentUser = currentUserProvider.getCurrentUser();
-        return savingsGoalRepository.findByUserUserId(currentUser.getUserId()).stream()
+        return savingsGoalRepository.findAll().stream()
                 .map(mapper::toResponse)
                 .collect(Collectors.toList());
     }
@@ -46,25 +49,21 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
     @Override
     @Transactional(readOnly = true)
     public SavingsGoalResponse getById(Long id) {
-        SavingsGoal goal = savingsGoalRepository.findById(id)
+        return savingsGoalRepository.findById(id)
+                .map(mapper::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("Savings goal not found"));
-        User currentUser = currentUserProvider.getCurrentUser();
-        if (!goal.getUser().getUserId().equals(currentUser.getUserId())) {
-            throw new ForbiddenException("Cannot access this goal");
-        }
-        return mapper.toResponse(goal);
     }
 
     @Override
     @Transactional
     public SavingsGoalResponse create(SavingsGoalRequest request) {
-        User currentUser = currentUserProvider.getCurrentUser();
+        User localUser = localUserProvider.getLocalUser();
         SavingsGoal goal = mapper.toEntity(request);
         if (goal.getCurrentAmount().compareTo(goal.getTargetAmount()) > 0) {
             goal.setCurrentAmount(goal.getTargetAmount());
             goal.setStatus(GoalStatus.COMPLETED);
         }
-        goal.setUser(currentUser);
+        goal.setUser(localUser);
         return mapper.toResponse(savingsGoalRepository.save(goal));
     }
 
@@ -73,10 +72,6 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
     public SavingsGoalResponse update(Long id, SavingsGoalRequest request) {
         SavingsGoal goal = savingsGoalRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Savings goal not found"));
-        User currentUser = currentUserProvider.getCurrentUser();
-        if (!goal.getUser().getUserId().equals(currentUser.getUserId())) {
-            throw new ForbiddenException("Cannot modify this goal");
-        }
         mapper.updateEntity(request, goal);
         if (goal.getCurrentAmount().compareTo(goal.getTargetAmount()) >= 0) {
             goal.setCurrentAmount(goal.getTargetAmount());
@@ -94,10 +89,6 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
     public SavingsGoalResponse updateProgress(Long id, SavingsGoalProgressRequest request) {
         SavingsGoal goal = savingsGoalRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Savings goal not found"));
-        User currentUser = currentUserProvider.getCurrentUser();
-        if (!goal.getUser().getUserId().equals(currentUser.getUserId())) {
-            throw new ForbiddenException("Cannot modify this goal");
-        }
         if (goal.getStatus() == GoalStatus.CANCELLED) {
             throw new BadRequestException("Cannot update progress on cancelled goal");
         }
@@ -117,10 +108,6 @@ public class SavingsGoalServiceImpl implements SavingsGoalService {
     public void delete(Long id) {
         SavingsGoal goal = savingsGoalRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Savings goal not found"));
-        User currentUser = currentUserProvider.getCurrentUser();
-        if (!goal.getUser().getUserId().equals(currentUser.getUserId())) {
-            throw new ForbiddenException("Cannot delete this goal");
-        }
         savingsGoalRepository.delete(goal);
     }
 }

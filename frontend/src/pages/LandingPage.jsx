@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
 import Icon from '../components/Icon'
 
 const FEATURES = [
@@ -30,14 +29,12 @@ const FEATURES = [
   },
   {
     icon: 'scale',
-    title: 'Secure and private',
-    text: 'JWT authentication keeps your financial data scoped to your account only.',
+    title: 'Local development demo',
+    text: 'Runs on your machine with no sign-in. Do not use real private financial data.',
   },
 ]
 
 export default function LandingPage() {
-  const { isAuthenticated } = useAuth()
-
   return (
     <div className="landing">
       <header className="landing-nav">
@@ -46,20 +43,9 @@ export default function LandingPage() {
           SpendWise
         </span>
         <div className="actions">
-          {isAuthenticated ? (
-            <Link className="btn btn-primary" to="/dashboard">
-              Go to dashboard
-            </Link>
-          ) : (
-            <>
-              <Link className="btn btn-secondary" to="/login">
-                Log in
-              </Link>
-              <Link className="btn btn-primary" to="/register">
-                Get started
-              </Link>
-            </>
-          )}
+          <Link className="btn btn-primary" to="/dashboard">
+            Open dashboard
+          </Link>
         </div>
       </header>
 
@@ -76,20 +62,9 @@ export default function LandingPage() {
             one clean, secure dashboard built around how you actually spend.
           </p>
           <div className="cta">
-            {isAuthenticated ? (
-              <Link className="btn btn-primary" to="/dashboard">
-                Open dashboard
-              </Link>
-            ) : (
-              <>
-                <Link className="btn btn-primary" to="/register">
-                  Create free account
-                </Link>
-                <Link className="btn btn-secondary" to="/login">
-                  I already have an account
-                </Link>
-              </>
-            )}
+            <Link className="btn btn-primary" to="/dashboard">
+              Open dashboard
+            </Link>
           </div>
         </div>
 

@@ -1,6 +1,14 @@
 package com.spendwise;
 
 import com.jayway.jsonpath.JsonPath;
+import com.spendwise.entity.Category;
+import com.spendwise.entity.PaymentMethod;
+import com.spendwise.entity.Transaction;
+import com.spendwise.entity.TransactionType;
+import com.spendwise.entity.User;
+import com.spendwise.repository.CategoryRepository;
+import com.spendwise.repository.TransactionRepository;
+import com.spendwise.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -9,39 +17,48 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * Dashboard and reporting coverage for the unauthenticated application.
+ * Reports include all transactions in the requested period, including records
+ * belonging to pre-existing user rows.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
+@Transactional
 @TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:phasedb;NON_KEYWORDS=MONTH,YEAR",
+        "spring.datasource.url=jdbc:h2:mem:p5dashboarddb;NON_KEYWORDS=MONTH,YEAR",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.jpa.hibernate.ddl-auto=create-drop",
-        "jwt.secret=phase-five-test-secret-key-1234567890abcdef"
+        "spring.flyway.enabled=false"
 })
 class DashboardReportingIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    private String registerAndGetToken(String email) throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"Test User\",\"email\":\"" + email + "\",\"password\":\"secret123\"}"))
-                .andExpect(status().isCreated())
-                .andReturn();
-        return JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken");
-    }
+    @Autowired
+    private CategoryRepository categoryRepository;
 
-    private long createCategory(String token, String name, String type) throws Exception {
+    @Autowired
+    private TransactionRepository transactionRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    private long createCategory(String name, String type) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/categories")
-                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"categoryName\":\"" + name + "\",\"type\":\"" + type + "\",\"description\":\"test\"}"))
                 .andExpect(status().isCreated())
@@ -49,20 +66,19 @@ class DashboardReportingIntegrationTest {
         return ((Number) JsonPath.read(result.getResponse().getContentAsString(), "$.categoryId")).longValue();
     }
 
-    private void createTransaction(String token, String title, String amount, String type,
+    private void createTransaction(String title, String amount, String type,
                                    String date, Long categoryId) throws Exception {
         String body = "{\"title\":\"" + title + "\",\"amount\":" + amount + ",\"type\":\"" + type
                 + "\",\"transactionDate\":\"" + date + "\",\"paymentMethod\":\"CASH\""
                 + (categoryId != null ? ",\"categoryId\":" + categoryId : "") + "}";
         mockMvc.perform(post("/api/v1/transactions")
-                        .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated());
     }
 
-    private MvcResult performGet(String token, String url) throws Exception {
-        return mockMvc.perform(get(url).header("Authorization", "Bearer " + token))
+    private MvcResult performGet(String url) throws Exception {
+        return mockMvc.perform(get(url))
                 .andExpect(status().isOk())
                 .andReturn();
     }
@@ -77,14 +93,13 @@ class DashboardReportingIntegrationTest {
 
     @Test
     void summaryCalculatesTotalsAndRespectsMonthBoundaries() throws Exception {
-        String token = registerAndGetToken("summary-a@example.com");
-        createTransaction(token, "Jan income", "5000.00", "INCOME", "2026-01-01", null);
-        createTransaction(token, "Jan expense 1", "200.00", "EXPENSE", "2026-01-15", null);
-        createTransaction(token, "Jan expense 2", "300.00", "EXPENSE", "2026-01-31", null);
-        createTransaction(token, "Feb income", "1000.00", "INCOME", "2026-02-01", null);
-        createTransaction(token, "Dec expense", "999.00", "EXPENSE", "2025-12-31", null);
+        createTransaction("Jan income", "5000.00", "INCOME", "2026-01-01", null);
+        createTransaction("Jan expense 1", "200.00", "EXPENSE", "2026-01-15", null);
+        createTransaction("Jan expense 2", "300.00", "EXPENSE", "2026-01-31", null);
+        createTransaction("Feb income", "1000.00", "INCOME", "2026-02-01", null);
+        createTransaction("Dec expense", "999.00", "EXPENSE", "2025-12-31", null);
 
-        MvcResult january = performGet(token, "/api/v1/dashboard/summary?year=2026&month=1");
+        MvcResult january = performGet("/api/v1/dashboard/summary?year=2026&month=1");
         assertEquals(5000.0, value(january, "$.totalIncome").doubleValue(), 0.001);
         assertEquals(500.0, value(january, "$.totalExpenses").doubleValue(), 0.001);
         assertEquals(4500.0, value(january, "$.balance").doubleValue(), 0.001);
@@ -92,7 +107,7 @@ class DashboardReportingIntegrationTest {
         assertEquals(1, value(january, "$.incomeCount").intValue());
         assertEquals(2, value(january, "$.expenseCount").intValue());
 
-        MvcResult year = performGet(token, "/api/v1/dashboard/summary?year=2026");
+        MvcResult year = performGet("/api/v1/dashboard/summary?year=2026");
         assertEquals(6000.0, value(year, "$.totalIncome").doubleValue(), 0.001);
         assertEquals(500.0, value(year, "$.totalExpenses").doubleValue(), 0.001);
         assertEquals(4, value(year, "$.transactionCount").intValue());
@@ -100,8 +115,7 @@ class DashboardReportingIntegrationTest {
 
     @Test
     void summaryForEmptyDatasetReturnsZeros() throws Exception {
-        String token = registerAndGetToken("summary-empty@example.com");
-        MvcResult result = performGet(token, "/api/v1/dashboard/summary?year=2026&month=5");
+        MvcResult result = performGet("/api/v1/dashboard/summary?year=2026&month=5");
         assertEquals(0.0, value(result, "$.totalIncome").doubleValue(), 0.001);
         assertEquals(0.0, value(result, "$.totalExpenses").doubleValue(), 0.001);
         assertEquals(0.0, value(result, "$.balance").doubleValue(), 0.001);
@@ -110,13 +124,12 @@ class DashboardReportingIntegrationTest {
 
     @Test
     void monthlyTrendsGroupsByMonthAndFillsGaps() throws Exception {
-        String token = registerAndGetToken("trends@example.com");
         YearMonth current = YearMonth.now();
         YearMonth twoAgo = current.minusMonths(2);
-        createTransaction(token, "Income now", "1000.00", "INCOME", current.atDay(1).toString(), null);
-        createTransaction(token, "Expense two ago", "400.00", "EXPENSE", twoAgo.atDay(1).toString(), null);
+        createTransaction("Income now", "1000.00", "INCOME", current.atDay(1).toString(), null);
+        createTransaction("Expense two ago", "400.00", "EXPENSE", twoAgo.atDay(1).toString(), null);
 
-        MvcResult result = performGet(token, "/api/v1/dashboard/monthly-trends?months=3");
+        MvcResult result = performGet("/api/v1/dashboard/monthly-trends?months=3");
         assertEquals(3, value(result, "$.length()").intValue());
         assertEquals(twoAgo.getMonthValue(), value(result, "$[0].month").intValue());
         assertEquals(0.0, value(result, "$[0].totalIncome").doubleValue(), 0.001);
@@ -129,15 +142,14 @@ class DashboardReportingIntegrationTest {
 
     @Test
     void categoryBreakdownAggregatesAndComputesPercentages() throws Exception {
-        String token = registerAndGetToken("breakdown@example.com");
-        long food = createCategory(token, "Food", "EXPENSE");
-        long transport = createCategory(token, "Transport", "EXPENSE");
-        long salary = createCategory(token, "Salary", "INCOME");
-        createTransaction(token, "Lunch", "200.00", "EXPENSE", "2026-01-10", food);
-        createTransaction(token, "Bus", "300.00", "EXPENSE", "2026-01-20", transport);
-        createTransaction(token, "Pay", "5000.00", "INCOME", "2026-01-05", salary);
+        long food = createCategory("Food", "EXPENSE");
+        long transport = createCategory("Transport", "EXPENSE");
+        long salary = createCategory("Salary", "INCOME");
+        createTransaction("Lunch", "200.00", "EXPENSE", "2026-01-10", food);
+        createTransaction("Bus", "300.00", "EXPENSE", "2026-01-20", transport);
+        createTransaction("Pay", "5000.00", "INCOME", "2026-01-05", salary);
 
-        MvcResult result = performGet(token, "/api/v1/dashboard/category-breakdown?type=EXPENSE&year=2026&month=1");
+        MvcResult result = performGet("/api/v1/dashboard/category-breakdown?type=EXPENSE&year=2026&month=1");
         assertEquals(500.0, value(result, "$.totalAmount").doubleValue(), 0.001);
         assertEquals(2, value(result, "$.categories.length()").intValue());
         assertEquals("Transport", text(result, "$.categories[0].categoryName"));
@@ -149,17 +161,16 @@ class DashboardReportingIntegrationTest {
 
     @Test
     void monthlyReportReturnsPeriodTotalsAndBreakdowns() throws Exception {
-        String token = registerAndGetToken("report-monthly@example.com");
-        long food = createCategory(token, "Food", "EXPENSE");
-        long transport = createCategory(token, "Transport", "EXPENSE");
-        long salary = createCategory(token, "Salary", "INCOME");
-        createTransaction(token, "Jan pay", "5000.00", "INCOME", "2026-01-15", salary);
-        createTransaction(token, "Jan food", "200.00", "EXPENSE", "2026-01-20", food);
-        createTransaction(token, "Jan transport", "300.00", "EXPENSE", "2026-01-25", transport);
-        createTransaction(token, "Feb transport", "300.00", "EXPENSE", "2026-02-10", transport);
-        createTransaction(token, "Mar pay", "1000.00", "INCOME", "2026-03-05", salary);
+        long food = createCategory("Food", "EXPENSE");
+        long transport = createCategory("Transport", "EXPENSE");
+        long salary = createCategory("Salary", "INCOME");
+        createTransaction("Jan pay", "5000.00", "INCOME", "2026-01-15", salary);
+        createTransaction("Jan food", "200.00", "EXPENSE", "2026-01-20", food);
+        createTransaction("Jan transport", "300.00", "EXPENSE", "2026-01-25", transport);
+        createTransaction("Feb transport", "300.00", "EXPENSE", "2026-02-10", transport);
+        createTransaction("Mar pay", "1000.00", "INCOME", "2026-03-05", salary);
 
-        MvcResult result = performGet(token, "/api/v1/reports/monthly?year=2026&month=1");
+        MvcResult result = performGet("/api/v1/reports/monthly?year=2026&month=1");
         assertEquals(5000.0, value(result, "$.totalIncome").doubleValue(), 0.001);
         assertEquals(500.0, value(result, "$.totalExpenses").doubleValue(), 0.001);
         assertEquals(4500.0, value(result, "$.balance").doubleValue(), 0.001);
@@ -172,18 +183,17 @@ class DashboardReportingIntegrationTest {
 
     @Test
     void yearlyReportAggregatesTwelveMonths() throws Exception {
-        String token = registerAndGetToken("report-yearly@example.com");
-        long food = createCategory(token, "Food", "EXPENSE");
-        long transport = createCategory(token, "Transport", "EXPENSE");
-        long salary = createCategory(token, "Salary", "INCOME");
-        createTransaction(token, "Jan pay", "5000.00", "INCOME", "2026-01-15", salary);
-        createTransaction(token, "Jan food", "200.00", "EXPENSE", "2026-01-20", food);
-        createTransaction(token, "Jan transport", "300.00", "EXPENSE", "2026-01-25", transport);
-        createTransaction(token, "Feb transport", "300.00", "EXPENSE", "2026-02-10", transport);
-        createTransaction(token, "Mar pay", "1000.00", "INCOME", "2026-03-05", salary);
-        createTransaction(token, "Prior year", "999.00", "EXPENSE", "2025-12-31", food);
+        long food = createCategory("Food", "EXPENSE");
+        long transport = createCategory("Transport", "EXPENSE");
+        long salary = createCategory("Salary", "INCOME");
+        createTransaction("Jan pay", "5000.00", "INCOME", "2026-01-15", salary);
+        createTransaction("Jan food", "200.00", "EXPENSE", "2026-01-20", food);
+        createTransaction("Jan transport", "300.00", "EXPENSE", "2026-01-25", transport);
+        createTransaction("Feb transport", "300.00", "EXPENSE", "2026-02-10", transport);
+        createTransaction("Mar pay", "1000.00", "INCOME", "2026-03-05", salary);
+        createTransaction("Prior year", "999.00", "EXPENSE", "2025-12-31", food);
 
-        MvcResult result = performGet(token, "/api/v1/reports/yearly?year=2026");
+        MvcResult result = performGet("/api/v1/reports/yearly?year=2026");
         assertEquals(6000.0, value(result, "$.totalIncome").doubleValue(), 0.001);
         assertEquals(800.0, value(result, "$.totalExpenses").doubleValue(), 0.001);
         assertEquals(5200.0, value(result, "$.balance").doubleValue(), 0.001);
@@ -200,42 +210,45 @@ class DashboardReportingIntegrationTest {
     }
 
     @Test
-    void dashboardDataIsIsolatedPerUser() throws Exception {
-        String tokenG = registerAndGetToken("isolation-g@example.com");
-        createTransaction(tokenG, "G income", "100.00", "INCOME", "2026-01-05", null);
+    void dashboardIncludesTransactionsOwnedByLegacyUsers() throws Exception {
+        createTransaction("Local income", "100.00", "INCOME", "2026-07-05", null);
 
-        String tokenH = registerAndGetToken("isolation-h@example.com");
-        createTransaction(tokenH, "H income", "700.00", "INCOME", "2026-01-05", null);
-        createTransaction(tokenH, "H expense", "700.00", "EXPENSE", "2026-01-06", null);
+        User legacy = new User();
+        legacy.setEmail("legacy+" + UUID.randomUUID() + "@example.com");
+        legacy.setFullName("Legacy User");
+        User savedLegacy = userRepository.saveAndFlush(legacy);
 
-        MvcResult first = performGet(tokenG, "/api/v1/dashboard/summary?year=2026&month=1");
-        assertEquals(100.0, value(first, "$.totalIncome").doubleValue(), 0.001);
-        assertEquals(0.0, value(first, "$.totalExpenses").doubleValue(), 0.001);
-        assertEquals(1, value(first, "$.transactionCount").intValue());
+        Category category = new Category();
+        category.setCategoryName("Legacy-" + UUID.randomUUID());
+        category.setType(TransactionType.EXPENSE);
+        Category savedCategory = categoryRepository.saveAndFlush(category);
 
-        MvcResult second = performGet(tokenH, "/api/v1/dashboard/summary?year=2026&month=1");
-        assertEquals(700.0, value(second, "$.totalIncome").doubleValue(), 0.001);
-        assertEquals(700.0, value(second, "$.totalExpenses").doubleValue(), 0.001);
-        assertEquals(0.0, value(second, "$.balance").doubleValue(), 0.001);
-        assertEquals(2, value(second, "$.transactionCount").intValue());
+        Transaction legacyExpense = new Transaction();
+        legacyExpense.setTitle("Legacy expense");
+        legacyExpense.setAmount(new BigDecimal("700.00"));
+        legacyExpense.setType(TransactionType.EXPENSE);
+        legacyExpense.setTransactionDate(LocalDate.of(2026, 7, 6));
+        legacyExpense.setPaymentMethod(PaymentMethod.CASH);
+        legacyExpense.setUser(savedLegacy);
+        legacyExpense.setCategory(savedCategory);
+        transactionRepository.saveAndFlush(legacyExpense);
+
+        MvcResult result = performGet("/api/v1/dashboard/summary?year=2026&month=7");
+        assertEquals(100.0, value(result, "$.totalIncome").doubleValue(), 0.001);
+        assertEquals(700.0, value(result, "$.totalExpenses").doubleValue(), 0.001);
+        assertEquals(-600.0, value(result, "$.balance").doubleValue(), 0.001);
+        assertEquals(2, value(result, "$.transactionCount").intValue());
     }
 
     @Test
     void invalidParametersReturnBadRequest() throws Exception {
-        String token = registerAndGetToken("validation@example.com");
-        mockMvc.perform(get("/api/v1/dashboard/summary").param("month", "13")
-                        .header("Authorization", "Bearer " + token))
+        mockMvc.perform(get("/api/v1/dashboard/summary").param("month", "13"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/v1/reports/monthly").param("year", "1800")
-                        .header("Authorization", "Bearer " + token))
+        mockMvc.perform(get("/api/v1/reports/monthly").param("year", "1800"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/v1/dashboard/monthly-trends").param("months", "0")
-                        .header("Authorization", "Bearer " + token))
+        mockMvc.perform(get("/api/v1/dashboard/monthly-trends").param("months", "0"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/v1/dashboard/summary").param("year", "abc")
-                        .header("Authorization", "Bearer " + token))
+        mockMvc.perform(get("/api/v1/dashboard/summary").param("year", "abc"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(get("/api/v1/dashboard/summary"))
-                .andExpect(status().isUnauthorized());
     }
 }

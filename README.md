@@ -1,159 +1,114 @@
-# SpendWise - Expense and Budget Tracker
+# SpendWise — Local Development
 
-Phase 1 implementation of SpendWise application with Spring Boot backend and React frontend.
+SpendWise is a local demo expense tracker: a Spring Boot REST API with a React/Vite frontend for transactions, categories, budgets, savings goals, dashboards and reports.
 
-## Prerequisites
+> **Local demo only:** SpendWise has **no login or authentication**. Do not expose it publicly or use it for real private financial data.
 
-- Java 21
-- Maven 3.9+
-- Node.js 20+ and npm
-- MySQL 8.x
+---
 
-## Database Setup
+## 1. Prerequisites
 
-1. Install MySQL 8.x
-2. Create the database:
-`sql
-CREATE DATABASE spendwise_db;
-`
+Install these before starting:
 
-## Environment Variables
+- **Java 21**
+- **Maven 3.9+** (or the included `backend-spendWise/mvnw` wrapper)
+- **Node.js 20+ and npm**
+- **MySQL Server 8.x**, running and reachable with an account that can create databases
+- **MySQL command-line client** (`mysql.exe`) on `PATH`, or in a standard MySQL Server installation directory
 
-### Windows (Command Prompt)
-`cmd
-set DB_USERNAME=your_mysql_username
-set DB_PASSWORD=your_mysql_password
-`
+On Windows, start the `MySQL80` service first if it is stopped (Services → MySQL80 → Start, or `net start MySQL80` as administrator). The startup command checks MySQL connectivity; it does not install MySQL or start the service automatically.
 
-### Windows (PowerShell)
-`powershell
-="your_mysql_username"
-="your_mysql_password"
-`
+---
 
-### Linux/Mac
-`ash
-export DB_USERNAME=your_mysql_username
-export DB_PASSWORD=your_mysql_password
-`
+## 2. Open in VS Code
 
-## Backend Setup
+1. Open Visual Studio Code.
+2. Open the `D:\SpendWise` folder.
+3. Open the integrated terminal (`Ctrl+``).
+4. Work from the repository root.
 
-Additional optional environment variables for authentication (Phase 4):
-- `JWT_SECRET` - HMAC signing secret, at least 32 bytes (defaults to an insecure dev value; set in production)
-- `JWT_EXPIRATION_MS` - token lifetime in ms (defaults to 86400000 / 24h)
-- `CORS_ALLOWED_ORIGINS` - comma-separated allowed frontend origins (defaults to `http://localhost:5173,http://localhost:3000`)
+The included `.vscode` settings, tasks and optional Spring Boot debug launch configuration are local-development only.
 
+---
 
-Navigate to backend directory:
-`ash
-cd backend
-`
+## 3. Environment configuration
 
-Compile and test:
-`ash
-./mvnw compile
-./mvnw test
-`
+1. Copy the template:
 
-Run the application:
-`ash
-./mvnw spring-boot:run
-`
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-Backend will run on http://localhost:8080
+2. Edit `.env` with your local MySQL credentials:
 
-## Frontend Setup
+   ```dotenv
+   DB_HOST=localhost
+   DB_PORT=3306
+   DB_NAME=spendwise_db
+   DB_USERNAME=your_mysql_username
+   DB_PASSWORD=your_mysql_password
+   ```
 
-Navigate to frontend directory:
-`ash
-cd frontend
-`
+   `DB_USERNAME` and `DB_PASSWORD` are required. An empty password is allowed only if your MySQL account truly has no password.
 
-Install dependencies:
-`ash
-npm install
-`
+3. Keep `.env` out of Git. It is already excluded by `.gitignore`.
 
-Run development server:
-`ash
-npm run dev
-`
+The other local settings in `.env.example` are optional:
 
-Frontend will run on http://localhost:5173
+- `CORS_ALLOWED_ORIGINS` — browser origins allowed to call the backend.
+- `VITE_API_BASE_URL` — frontend API URL; defaults to `http://localhost:8080/api/v1`.
+- `SPRING_PROFILES_ACTIVE` — defaults to `dev`, which enables idempotent seed data.
 
-Build for production:
-`ash
-npm run build
-`
+If `frontend/.env` is missing, startup creates it from `VITE_API_BASE_URL`. An existing `frontend/.env` is never overwritten.
 
-## Frontend Overview (Phase 6)
+---
 
-The React SPA consumes the backend at `VITE_API_BASE_URL` (see `frontend/.env`, default `http://localhost:8080/api/v1`). Authentication uses a JWT stored in `localStorage` and attached to requests by an Axios interceptor; a `401` response clears the session and redirects to login.
+## 4. Startup
 
-Routes:
-
-- `/` - public landing page
-- `/login`, `/register` - public auth pages (redirect to dashboard when already signed in)
-- `/dashboard` - income/expense/balance summary and Recharts trend + category charts
-- `/transactions` - paginated, filterable transaction CRUD
-- `/categories` - income/expense category management (shared categories are read-only)
-- `/budgets` - monthly budgets with backend-computed spent/remaining and warning status
-- `/goals` - savings goals with progress updates
-- `/reports` - monthly and yearly reports with category breakdowns
-
-All monetary values are formatted in INR (en-IN). Run `npm run lint` to lint and `npm run build` for a production build.
-
-## Testing (Phase 7)
-
-Backend integration tests (H2, no external database required):
+From the repository root, run the only primary startup command:
 
 ```bash
-cd backend
-./mvnw clean test
+npm run dev:all
 ```
 
-Covers auth, resource CRUD and filtering, ownership isolation (cross-user 403), server-computed budget/goal indicators, dashboard/report analytics, error-status contract, a real HTTP workflow on a random port, and JWT expiry — 39 tests.
+It performs these steps in order:
 
-Browser end-to-end tests (Playwright, drives the installed Google Chrome — no browser download). Start both services first, then run:
+1. Checks Java, Maven, Node and npm.
+2. Checks MySQL connectivity using the configured credentials.
+3. Creates the configured database if it does not exist, preserving any existing database and data.
+4. Starts the Spring Boot backend. Flyway applies `V1` and `V2` migrations; the `dev` profile then idempotently seeds the local data owner and predefined categories.
+5. Waits for the backend API to become ready.
+6. Starts the React/Vite frontend and waits for it to become ready.
 
-```bash
-# terminal 1
-cd backend && ./mvnw spring-boot:run
+Logs from both services are shown with `[backend]` and `[frontend]` prefixes.
 
-# terminal 2
-cd frontend && npm run dev
+Ports `8080` and `5173` are checked before startup. If a port is occupied, the command reports the owning process and stops without killing unrelated processes.
 
-# terminal 3
-cd frontend && npx playwright test
-```
+To stop both services cleanly, press `Ctrl+C` in the terminal.
 
+---
 
-## Phase 1 Status
+## 5. URLs
 
-- [x] Backend Spring Boot project created (Java 21, Spring Boot 4.0.0)
-- [x] Required dependencies added (Spring Web MVC, Spring Data JPA, MySQL Connector/J, Validation)
-- [x] Application properties configured with environment variables
-- [x] Frontend React + Vite project created
-- [x] Axios and React Router installed
-- [x] Frontend environment variable configured (VITE_API_BASE_URL)
-- [x] .gitignore configured
-- [x] Basic application entry points created
-- [x] Backend tests passing (mvn test)
-- [x] Frontend builds successfully (npm run build)
+Once startup reports that SpendWise is running:
 
-## Phase Status
+- Frontend: **http://localhost:5173**
+- Backend API: **http://localhost:8080/api/v1**
 
-- Phase 1: COMPLETED - See [PHASE-1-REPORT.md](./PHASE-1-REPORT.md)
+No login screen is present; all application screens are directly accessible.
 
-- Phase 2: COMPLETED - See [PHASE-2-REPORT.md](./PHASE-2-REPORT.md)
+---
 
-- Phase 3: COMPLETED - See [PHASE-3-REPORT.md](./PHASE-3-REPORT.md)
+## 6. Troubleshooting
 
-- Phase 4: COMPLETED - See [PHASE-4-REPORT.md](./PHASE-4-REPORT.md)
-
-- Phase 5: COMPLETED - See [PHASE-5-REPORT.md](./PHASE-5-REPORT.md)
-
-- Phase 6: COMPLETED - See [PHASE-6-REPORT.md](./PHASE-6-REPORT.md)
-
-- Phase 7: COMPLETED - See [PHASE-7-REPORT.md](./PHASE-7-REPORT.md)
+| Symptom | Action |
+|---|---|
+| `Missing required configuration: DB_USERNAME` or `DB_PASSWORD` | Copy `.env.example` to `.env` and fill in your local MySQL credentials. |
+| `MySQL access denied` | Check `DB_USERNAME` and `DB_PASSWORD` in `.env`; confirm the account can connect from `localhost` over TCP. |
+| `Cannot connect to MySQL at localhost:3306` | Start the `MySQL80` service and check `DB_HOST` / `DB_PORT`. |
+| `mysql.exe was not found` | Add the MySQL client `bin` directory to `PATH`, or install MySQL Server 8.x. |
+| Account cannot create databases | Grant `CREATE` to the configured MySQL user, or create the database once manually. |
+| `Port 8080/5173 is already in use` | Stop the reported process or change the relevant port before starting. |
+| `Backend did not become ready` | Read the `[backend]` log above. Common causes are wrong database credentials, an unreachable MySQL server, or a Flyway error. |
+| `Frontend did not become ready` | Read the `[frontend]` log. Confirm `frontend/node_modules` is installed; startup installs it automatically if missing. |
+| Processes remain after an abnormal terminal close | Find the PIDs printed in the startup log and stop them manually. A normal `Ctrl+C` cleans up both process trees. |

@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { NavLink, Outlet } from 'react-router-dom'
 import Icon from './Icon'
 
 const NAV_ITEMS = [
@@ -12,25 +11,8 @@ const NAV_ITEMS = [
   { to: '/reports', label: 'Reports', icon: 'reports' },
 ]
 
-function initials(name) {
-  if (!name) return 'U'
-  return name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join('')
-}
-
 export default function Layout() {
-  const { user, logout } = useAuth()
-  const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
-
-  function handleLogout() {
-    logout()
-    navigate('/login', { replace: true })
-  }
 
   return (
     <div className="app-shell">
@@ -58,17 +40,7 @@ export default function Layout() {
           ))}
         </nav>
         <div className="sidebar-footer">
-          <div className="user-chip">
-            <span className="user-avatar">{initials(user?.fullName)}</span>
-            <span className="user-meta">
-              <span className="user-name">{user?.fullName || 'User'}</span>
-              <span className="user-email">{user?.email}</span>
-            </span>
-          </div>
-          <button type="button" className="btn btn-secondary btn-block btn-sm" onClick={handleLogout}>
-            <Icon name="logout" size={16} />
-            Sign out
-          </button>
+          <span className="text-small text-muted">Local demo · no sign-in required</span>
         </div>
       </aside>
 
@@ -89,9 +61,7 @@ export default function Layout() {
             </span>
             SpendWise
           </span>
-          <button type="button" className="btn-icon" onClick={handleLogout} aria-label="Sign out">
-            <Icon name="logout" size={20} />
-          </button>
+          <span className="text-small text-muted">Local development mode</span>
         </header>
 
         <main className="app-content">

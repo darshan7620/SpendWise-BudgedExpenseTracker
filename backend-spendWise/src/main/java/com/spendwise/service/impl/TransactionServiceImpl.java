@@ -7,12 +7,11 @@ import com.spendwise.entity.Transaction;
 import com.spendwise.entity.TransactionType;
 import com.spendwise.entity.User;
 import com.spendwise.exception.BadRequestException;
-import com.spendwise.exception.ForbiddenException;
 import com.spendwise.exception.ResourceNotFoundException;
 import com.spendwise.mapper.TransactionMapper;
 import com.spendwise.repository.CategoryRepository;
 import com.spendwise.repository.TransactionRepository;
-import com.spendwise.service.CurrentUserProvider;
+import com.spendwise.service.LocalUserProvider;
 import com.spendwise.service.TransactionService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,21 +24,26 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * CRUD service for transactions. There is no login: all existing transactions
+ * are visible, and newly created ones are assigned to the single local data
+ * owner. Validation and category/type integrity are unchanged.
+ */
 @Service
 public class TransactionServiceImpl implements TransactionService {
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
     private final TransactionMapper mapper;
-    private final CurrentUserProvider currentUserProvider;
+    private final LocalUserProvider localUserProvider;
 
     public TransactionServiceImpl(TransactionRepository transactionRepository,
-                                 CategoryRepository categoryRepository,
-                                 TransactionMapper mapper,
-                                 CurrentUserProvider currentUserProvider) {
+                                  CategoryRepository categoryRepository,
+                                  TransactionMapper mapper,
+                                  LocalUserProvider localUserProvider) {
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
         this.mapper = mapper;
-        this.currentUserProvider = currentUserProvider;
+        this.localUserProvider = localUserProvider;
     }
 
     @Override
@@ -50,8 +54,6 @@ public class TransactionServiceImpl implements TransactionService {
         }
         Specification<Transaction> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            User currentUser = currentUserProvider.getCurrentUser();
-            predicates.add(cb.equal(root.get("user").get("userId"), currentUser.getUserId()));
             if (type != null) {
                 predicates.add(cb.equal(root.get("type"), type));
             }
@@ -75,19 +77,15 @@ public class TransactionServiceImpl implements TransactionService {
     @Override
     @Transactional(readOnly = true)
     public TransactionResponse getById(Long id) {
-        Transaction transaction = transactionRepository.findById(id)
+        return transactionRepository.findById(id)
+                .map(mapper::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
-        User currentUser = currentUserProvider.getCurrentUser();
-        if (!transaction.getUser().getUserId().equals(currentUser.getUserId())) {
-            throw new ForbiddenException("Cannot access this transaction");
-        }
-        return mapper.toResponse(transaction);
     }
 
     @Override
     @Transactional
     public TransactionResponse create(TransactionRequest request) {
-        User currentUser = currentUserProvider.getCurrentUser();
+        User localUser = localUserProvider.getLocalUser();
         Transaction transaction = mapper.toEntity(request);
         if (request.getCategoryId() != null) {
             Category category = categoryRepository.findById(request.getCategoryId())
@@ -97,7 +95,7 @@ public class TransactionServiceImpl implements TransactionService {
             }
             transaction.setCategory(category);
         }
-        transaction.setUser(currentUser);
+        transaction.setUser(localUser);
         return mapper.toResponse(transactionRepository.save(transaction));
     }
 
@@ -106,10 +104,6 @@ public class TransactionServiceImpl implements TransactionService {
     public TransactionResponse update(Long id, TransactionRequest request) {
         Transaction transaction = transactionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
-        User currentUser = currentUserProvider.getCurrentUser();
-        if (!transaction.getUser().getUserId().equals(currentUser.getUserId())) {
-            throw new ForbiddenException("Cannot modify this transaction");
-        }
         mapper.updateEntity(request, transaction);
         if (request.getCategoryId() != null) {
             Category category = categoryRepository.findById(request.getCategoryId())
@@ -129,10 +123,6 @@ public class TransactionServiceImpl implements TransactionService {
     public void delete(Long id) {
         Transaction transaction = transactionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
-        User currentUser = currentUserProvider.getCurrentUser();
-        if (!transaction.getUser().getUserId().equals(currentUser.getUserId())) {
-            throw new ForbiddenException("Cannot delete this transaction");
-        }
         transactionRepository.delete(transaction);
     }
 }
